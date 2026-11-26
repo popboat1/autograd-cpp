@@ -4,28 +4,15 @@
 
 ![autograd-cpp](imgs/default-mammal.jpeg)
 
-A custom C++17 / CUDA deep learning framework with Pybind11 Python bindings, built from scratch with a reverse-mode autograd engine, GPU-native neural network layers, optimizers, and data loaders.
+A custom C++17 / CUDA deep learning framework with Pybind11 bindings, built from scratch with a reverse-mode autograd engine, GPU-native neural network layers, optimizers, and data loaders.
 
-> **Interactive GPU Showcase:** Open [demos/showcase.ipynb](demos/showcase.ipynb) in Google Colab (L4 / RTX 6000) or Kaggle to see the full start-to-finish walkthrough — core tensor & autograd syntax, finite-diff grad check, spiral MLP, Fashion-MNIST CNN (90/10 + early stopping + holdout), Feature-Matching LSGAN, U-Net DDPM diffusion image generation, and a warmed-up PyTorch `fp64`/`fp32` benchmark.
+> **Interactive GPU Showcase:** See [demos/showcase.ipynb](demos/showcase.ipynb) for the full executed walkthrough — core tensor & autograd syntax (`1.30e-10` finite-diff error), Spiral MLP (`100.00%` holdout), Fashion-MNIST CNN (`88.95%` holdout), Feature-Matching LSGAN footwear synthesis, 3-scale U-Net DDPM diffusion, and a warmed-up PyTorch benchmark.
 
-## Architecture Overview
+## Features
 
-- **Autograd & Tensor Engine (`src/autograd/Tensor.h`, `Tensor.cu`)**
-  - Dynamic reverse-mode computational graphs on **CPU (OpenMP)** and **CUDA (cuBLAS + custom kernels)**
-  - N-dimensional row-major strided storage, NumPy-style broadcasting, `contiguous()`, `view()`, `reshape()`, `permute()`, `squeeze()`, `unsqueeze()`, and `expand()`
-  - Elementwise ops (`+`, `-`, `*`, `/`, `pow`, `sqrt`, `exp`, `log`, `tanh`, `sigmoid`, `relu`), reductions (`sum`, `mean`, `max`, `min`, `argmax`, `argmin`, `argsort`), and `softmax` / `log_softmax`
-- **Neural Network Layers (`src/nn/`)**
-  - `Module` base class with recursive `parameters()`, `train()` / `eval()`, `zero_grad()`, and `to(Device)` (migrating both parameters and non-learnable tracking buffers)
-  - `Sequential`, `Linear`, `MLP`
-  - `Conv2D` (`im2col` / `col2im` + cuBLAS GEMM), `MaxPool2D`, `AvgPool2D`, `BatchNorm2D` (EMA running stats + eval mode)
-  - `Dropout` and spatial channel `Dropout2D` (stateless SplitMix64 GPU/CPU masks, `eval()` & `p=0` zero-copy pass-through)
-- **Losses & Optimizers (`src/nn/Loss.h`, `Loss.cu`, `src/optim/`)**
-  - `MSELoss`, `CrossEntropyLoss`, and `SparseCategoricalCrossEntropyLoss` (fused shared-memory CUDA reduction with zero per-step `cudaMalloc` / host sync)
-  - GPU-native `SGD` (momentum, weight decay) and `Adam` (weight decay, AMSGrad, maximize)
-- **Data Pipeline (`src/data/Dataset.h`, `DataLoader.h`)**
-  - Abstract `Dataset`, `TensorDataset`, and iterable `DataLoader` (C++20 `std::input_iterator`-compliant, isolated per-iterator `std::mt19937` epoch shuffling, `drop_last`, single H2D mini-batch collation)
-- **Python Bindings (`src/autograd/bindings.cpp`)**
-  - `autograd_cpp` Pybind11 module with contiguous buffer size checks, `PyModule` / `PySequential` / `PyDataset` trampolines, and `py::keep_alive` GC lifetime safety
+- **Tensor & Autograd (`src/autograd/`)**: CPU (OpenMP) and CUDA (cuBLAS + custom kernels), strided views, NumPy-style broadcasting, reductions, and reverse-mode autodiff.
+- **Layers & Losses (`src/nn/`)**: `Module`, `Sequential`, `Linear`, `MLP`, `Conv2D`, `MaxPool2D`, `AvgPool2D`, `BatchNorm2D`, `Dropout`, `Dropout2D`, `MSELoss`, `CrossEntropyLoss`, and fused `SparseCategoricalCrossEntropyLoss`.
+- **Optimizers & Data (`src/optim/`, `src/data/`)**: GPU `SGD` and `Adam`, `Dataset`, `TensorDataset`, and iterable `DataLoader` with per-iterator epoch shuffling.
 
 ## Build & Test
 
@@ -35,8 +22,6 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-Run the Python verification scripts (with `build/` built):
-
 ```bash
 python3 tests/pytorch-tests/autograd_verification.py
 python3 tests/pytorch-tests/linear_verification.py
@@ -45,26 +30,31 @@ python3 tests/pytorch-tests/cnn_gpu_verification.py
 python3 tests/pytorch-tests/interop_verification.py
 ```
 
-## Verification Summary (RTX 3050 / WSL2)
+All 4 C++/CUDA CTest suites (`TensorGradMatrixTest`, `TensorGradGPUTest`, `NNIntegrationTest`, `GPUNNIntegrationTest`) and all 5 Python verification scripts pass cleanly.
 
-- **C++ / CUDA CTest Suite (`ctest --output-on-failure`):** **4/4 suites passed**
-  - `TensorGradMatrixTest`: **27** `[PASS]` checks (CPU autograd, views, broadcasting, reductions)
-  - `TensorGradGPUTest`: **48** GPU test suites / **52** `[PASS]` checks (CUDA kernels, Conv2D, Pool2D, BatchNorm2D, SparseCE, SGD/Adam, Dropout, Dropout2D, Dataset/DataLoader leak & concurrency tests)
-  - `NNIntegrationTest`: **11** `[PASS]` checks
-  - `GPUNNIntegrationTest`: **1** `[PASS]` end-to-end GPU ConvNet convergence check
-- **Python / C++ Interop Suite:** All 5 verification scripts passed (`NaN` guards, `Sequential` submodule propagation, `PyModule` virtual overrides, `gc.collect()` lifetime safety, and concurrent `DataLoader` iterators).
+## Fashion-MNIST Benchmark
 
-## Fashion-MNIST GPU Benchmark
+Reproducible via `python3 benchmarks/fashion_mnist.py` — `FashionCNN` (`207,018` params) trained with a 90/10 train/val split (`9,000` train / `1,000` val), early stopping (`patience=4`, restoring best epoch `16`), and evaluated once on `2,000` unseen holdout images:
 
-Reproducible via `python3 benchmarks/fashion_mnist.py` — 5-epoch training of `FashionCNN` (`Conv2D` + `BatchNorm2D` + `MaxPool2D` + `Dropout2D(0.1)` + `Linear` + `Dropout(0.25)`, **207,018** trainable parameters) using `TensorDataset`, CUDA `DataLoader` (`batch_size=256`, `shuffle=True`), `SparseCategoricalCrossEntropyLoss`, and GPU `Adam` (`lr=0.002`, `weight_decay=1e-4`) on a 90/10 train/val split (**4,500** train, **500** val) with a strictly unseen **1,000**-image holdout test set:
-
-| Metric | Result (RTX 3050) |
+| Metric | Result (RTX 3050 / Tesla T4) |
 | --- | --- |
-| Epoch 5 Train Loss / Accuracy | `0.4940` / `82.09%` |
-| Epoch 5 Validation Loss / Accuracy | `0.4581` / `83.80%` |
-| Training Throughput (5 epochs) | `705.0 img/s` (`31.92 s` total, peak `798.0 img/s`) |
-| Holdout Test Accuracy (1,000 unseen images) | **`82.60%`** (`loss 0.4792`) |
-| Holdout Inference Latency | `976.48 ms` (`976.5 µs/image`) |
+| Best Validation Loss / Accuracy (Epoch 16) | `0.2706` / `90.00%` |
+| Unseen Holdout Accuracy (2,000 images) | **`88.95%`** (`loss 0.3240`) |
+| Training Throughput (RTX 3050) | `684.7 img/s` (`536,783 tok/s`) |
+| Holdout Inference Latency (RTX 3050) | `1511.09 ms` (`755.5 µs/image`) |
 
 ![Training Curves](benchmarks/plots/training_curves.png)
+![Weight & Gradient Diagnostics](benchmarks/plots/weight_diagnostics.png)
 ![Holdout Predictions](benchmarks/plots/holdout_predictions.png)
+
+## Warmed-Up PyTorch Comparison (Tesla T4, `batch_size=256`)
+
+Stream-synchronized steady-state latency (`10` warmup + `30` timed steps on identical `207,018`-param `FashionCNN`):
+
+| Framework | Train `p50 / mean` | Train Throughput | Eval `p50` (`µs/img`) |
+| --- | --- | --- | --- |
+| `autograd-cpp (fp64)` | `301.68 / 302.40 ms` | `663,711 tok/s` | `136.49 ms` (`535.3 µs`) |
+| `pytorch (fp64)` | `24.97 / 25.02 ms` | `8,020,195 tok/s` | `10.57 ms` (`41.3 µs`) |
+| `pytorch (fp32)` | `4.79 / 4.79 ms` | `41,860,035 tok/s` | `1.20 ms` (`4.7 µs`) |
+
+`autograd-cpp` uses `fp64` everywhere (`~5.2x` hardware penalty on T4 vs `fp32`) and allocates per-op buffers with raw `cudaMalloc` + shadow CPU vectors (`~12.1x` vs PyTorch `fp64`, no cuDNN or caching allocator).
