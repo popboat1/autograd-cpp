@@ -1,6 +1,15 @@
 cmake_minimum_required(VERSION 3.18)
 project(CppMLFramework LANGUAGES CXX)
 
+# allow -DCMAKE_CUDA_ARCHITECTURES=... override for headless ci or multi-arch builds
+if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.24)
+        set(CMAKE_CUDA_ARCHITECTURES "native" CACHE STRING "Target CUDA SM architectures")
+    else()
+        set(CMAKE_CUDA_ARCHITECTURES "75;86" CACHE STRING "Target CUDA SM architectures")
+    endif()
+endif()
+
 enable_language(CUDA)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -8,8 +17,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(CMAKE_CUDA_STANDARD 17)
 set(CMAKE_CUDA_STANDARD_REQUIRED ON)
-
-set(CMAKE_CUDA_ARCHITECTURES 86)
 
 find_package(CUDAToolkit REQUIRED)
 
@@ -52,9 +59,13 @@ set(CMAKE_WARN_DEPRECATED OFF CACHE BOOL "" FORCE)
 
 include_directories(${CMAKE_SOURCE_DIR}/src)
 
-# find venv dynamically
+# resolve active virtualenv python across windows and posix
 if(DEFINED ENV{VIRTUAL_ENV})
-    set(Python3_EXECUTABLE "$ENV{VIRTUAL_ENV}/Scripts/python.exe")
+    if(WIN32)
+        set(Python3_EXECUTABLE "$ENV{VIRTUAL_ENV}/Scripts/python.exe")
+    else()
+        set(Python3_EXECUTABLE "$ENV{VIRTUAL_ENV}/bin/python")
+    endif()
     set(Python3_FIND_VIRTUALENV ONLY)
     message(STATUS "Targeting Virtual Environment Python: ${Python3_EXECUTABLE}")
 endif()
@@ -96,7 +107,9 @@ target_link_libraries(autograd_main PRIVATE autograd_core)
 
 # python module
 pybind11_add_module(autograd_cpp src/autograd/bindings.cpp)
-target_link_options(autograd_cpp PRIVATE "-static-libgcc" "-static-libstdc++")
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_link_options(autograd_cpp PRIVATE "-static-libgcc" "-static-libstdc++")
+endif()
 target_link_libraries(autograd_cpp PRIVATE autograd_core)
 
 set_target_properties(autograd_cpp PROPERTIES 

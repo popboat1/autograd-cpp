@@ -1,19 +1,21 @@
+"""
+verify linear layer forward/backward parity across cpu, cuda, and pytorch with latencies
+"""
+
+import math
 import os
 import sys
+import time
 
-# windows mingw dll path lookup guard
+# windows mingw dll lookup guard
 for path_dir in os.environ.get("PATH", "").split(os.pathsep):
     if os.path.exists(os.path.join(path_dir, "g++.exe")) or os.path.exists(os.path.join(path_dir, "gcc.exe")):
         if hasattr(os, "add_dll_directory"):
             os.add_dll_directory(path_dir)
         break
 
-script_dir = os.path.dirname(os.path.abspath(__file__))   # framework/tests/pytorch
-tests_dir = os.path.dirname(script_dir)                  # framework/tests
-project_root = os.path.dirname(tests_dir)                # framework/
-
-build_dir = os.path.join(project_root, "build")
-sys.path.append(build_dir)
+project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.append(os.path.join(project_root, "build"))
 
 try:
     import torch
@@ -23,76 +25,107 @@ except ImportError:
 
 import autograd_cpp
 
-def run_layer_verification():
-    print("running autograd-cpp linear layer CPU & CUDA verification...\n")
-    
-    fan_in = 3
-    fan_out = 2
-    x_input_vals = [1.0, -2.0, 0.5]
+FAN_IN = 3
+FAN_OUT = 2
+X_VALS = [1.0, -2.0, 0.5]
+SEED = 42
+TOL = 1e-5
 
-    for device_name, device in [("CPU", autograd_cpp.Device.CPU), ("CUDA", autograd_cpp.Device.CUDA)]:
-        print(f"\n{'=' * 20} Testing on {device_name} {'=' * 20}")
 
-        # set global random seed for network reproducibility
-        autograd_cpp.manual_seed(42)
+def run_cpp_linear(device):
+    # re-seed before each device run so kaiming weights match across cpu and cuda
+    autograd_cpp.manual_seed(SEED)
+    layer = autograd_cpp.Linear(FAN_IN, FAN_OUT, "kaiming")
+    layer.to(device)
+    x = autograd_cpp.Tensor(X_VALS, [1, FAN_IN], True, device)
 
-        # instantiate native c++ structural linear layer
-        linear_cpp = autograd_cpp.Linear(fan_in, fan_out, "kaiming")
-        linear_cpp.to(device)
-        
-        # define batch data input tensor layout [batch_size=1, features=3]
-        x_cpp = autograd_cpp.Tensor(x_input_vals, [1, fan_in], True, device)
-        
-        # execute forward evaluation pass via c++ engine
-        out_cpp = linear_cpp(x_cpp)
-        
-        # compute sum scalar loss to build the gradient tracking graph
-        L_cpp = out_cpp.sum()
-        L_cpp.backward()
+    t0 = time.perf_counter()
+    loss = layer(x).sum()
+    loss_val = loss.item()
+    fwd_ms = (time.perf_counter() - t0) * 1000.0
 
-        # extract weight and bias tensors from structural parameters list
-        cpp_w = linear_cpp.weights
-        cpp_b = linear_cpp.biases
+    t1 = time.perf_counter()
+    loss.backward()
+    dx = list(x.grad)
+    dw = list(layer.weights.grad)
+    db = list(layer.biases.grad)
+    bwd_ms = (time.perf_counter() - t1) * 1000.0
+
+    return {
+        "loss": loss_val,
+        "w": list(layer.weights.data),
+        "b": list(layer.biases.data),
+        "dx": dx,
+        "dw": dw,
+        "db": db,
+        "fwd_ms": fwd_ms,
+        "bwd_ms": bwd_ms,
+    }
+
+
+def run_pytorch_linear(w_vals, b_vals):
+    layer_pt = torch.nn.Linear(FAN_IN, FAN_OUT, dtype=torch.float64)
+    with torch.no_grad():
+        # autograd-cpp stores linear weights as [fan_in, fan_out], pytorch uses [fan_out, fan_in]
+        layer_pt.weight.copy_(torch.tensor(w_vals, dtype=torch.float64).reshape(FAN_IN, FAN_OUT).t())
+        layer_pt.bias.copy_(torch.tensor(b_vals, dtype=torch.float64))
+
+    x_pt = torch.tensor([X_VALS], dtype=torch.float64, requires_grad=True)
+
+    t0 = time.perf_counter()
+    loss_pt = layer_pt(x_pt).sum()
+    loss_val = loss_pt.item()
+    fwd_ms = (time.perf_counter() - t0) * 1000.0
+
+    t1 = time.perf_counter()
+    loss_pt.backward()
+    bwd_ms = (time.perf_counter() - t1) * 1000.0
+
+    return {
+        "loss": loss_val,
+        "dx": x_pt.grad.flatten().tolist(),
+        "fwd_ms": fwd_ms,
+        "bwd_ms": bwd_ms,
+    }
+
+
+def main():
+    devices = [("CPU", autograd_cpp.Device.CPU)]
+    if autograd_cpp.cuda_is_available():
+        devices.append(("CUDA", autograd_cpp.Device.CUDA))
+    else:
+        print("[skip] cuda device unavailable - running cpu linear verification only")
+
+    results = {}
+    for name, dev in devices:
+        res = run_cpp_linear(dev)
+        results[name] = res
+        assert abs(res["loss"]) > 0.0, f"loss evaluated to zero on {name}"
 
         if HAS_TORCH:
-            # initialize matching standard reference pytorch layer
-            linear_pt = torch.nn.Linear(fan_in, fan_out)
-            
-            with torch.no_grad():
-                linear_pt.weight.copy_(torch.tensor(list(cpp_w.data)).reshape(fan_in, fan_out).t())
-                linear_pt.bias.copy_(torch.tensor(list(cpp_b.data)))
-
-            x_pt = torch.tensor([x_input_vals], requires_grad=True)
-            out_pt = linear_pt(x_pt)
-            
-            L_pt = out_pt.sum()
-            L_pt.backward()
-
-            # display verification evaluation report matrix
-            print(f"{'metric node':<20} | {'autograd-cpp':<16} | {'pytorch':<16} | {'status'}")
-            print("-" * 75)
-            
-            loss_match = abs(L_cpp.item() - L_pt.item()) < 1e-5
-            status_loss = "MATCH" if loss_match else "MISMATCH"
-            print(f"{'forward loss L':<20} | {L_cpp.item():<16.4f} | {L_pt.item():<16.4f} | {status_loss}")
-            assert loss_match, f"forward pass loss mismatch on {device_name}!"
-
-            cpp_input_grads = list(x_cpp.grad)
-            pt_input_grads = x_pt.grad.flatten().tolist()
-            
-            for i in range(fan_in):
-                grad_match = abs(cpp_input_grads[i] - pt_input_grads[i]) < 1e-5
-                status_grad = "MATCH" if grad_match else "MISMATCH"
-                print(f"{f'input dx[{i}] grad':<20} | {cpp_input_grads[i]:<16.4f} | {pt_input_grads[i]:<16.4f} | {status_grad}")
-                assert grad_match, f"gradient routing mismatch discovered at feature axis index {i} on {device_name}!"
+            pt = run_pytorch_linear(res["w"], res["b"])
+            assert math.isclose(res["loss"], pt["loss"], abs_tol=TOL), f"loss mismatch on {name}"
+            for i in range(FAN_IN):
+                assert math.isclose(res["dx"][i], pt["dx"][i], abs_tol=TOL), f"dx[{i}] mismatch on {name}"
+            print(
+                f"[PASS] linear [{name}] matched pytorch | loss: {res['loss']:.4f} | "
+                f"cpp fwd/bwd: {res['fwd_ms']:.3f}/{res['bwd_ms']:.3f} ms | "
+                f"pt fwd/bwd: {pt['fwd_ms']:.3f}/{pt['bwd_ms']:.3f} ms"
+            )
         else:
-            print(f"loss: {L_cpp.item():.4f}")
-            print(f"input gradients: {list(x_cpp.grad)}")
-            print(f"weight gradients: {list(cpp_w.grad)}")
-            print(f"bias gradients: {list(cpp_b.grad)}")
-            assert abs(L_cpp.item()) > 0.0, "Loss evaluated to zero!"
+            print(
+                f"[PASS] linear [{name}] | loss: {res['loss']:.4f} | "
+                f"fwd: {res['fwd_ms']:.3f} ms | bwd: {res['bwd_ms']:.3f} ms"
+            )
 
-    print("\nsuccess! linear layer and parameter mapping matrix verified cleanly on CPU & CUDA!")
+    if "CUDA" in results:
+        cpu, gpu = results["CPU"], results["CUDA"]
+        assert math.isclose(cpu["loss"], gpu["loss"], abs_tol=TOL), "cpu/cuda loss mismatch"
+        for k in ("dx", "dw", "db"):
+            for a, b in zip(cpu[k], gpu[k]):
+                assert math.isclose(a, b, abs_tol=TOL), f"cpu/cuda {k} mismatch"
+        print("[PASS] linear cpu/cuda numerical parity verified")
+
 
 if __name__ == "__main__":
-    run_layer_verification()
+    main()

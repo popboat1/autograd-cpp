@@ -1,6 +1,6 @@
 # autograd-cpp
 
-![bs with fur](imgs/default-mammal.jpeg)
+![autograd-cpp](imgs/default-mammal.jpeg)
 
 A custom C++17 / CUDA deep learning framework with Pybind11 Python bindings, built from scratch with a reverse-mode autograd engine, GPU-native neural network layers, optimizers, and data loaders.
 
@@ -38,7 +38,7 @@ python3 tests/pytorch-tests/autograd_verification.py
 python3 tests/pytorch-tests/linear_verification.py
 python3 tests/pytorch-tests/mlp_verification.py
 python3 tests/pytorch-tests/cnn_gpu_verification.py
-python3 tests/pytorch-tests/phase5_3_5_interop_verification.py
+python3 tests/pytorch-tests/interop_verification.py
 ```
 
 ## Verification Summary (RTX 3050 / WSL2)
@@ -52,7 +52,7 @@ python3 tests/pytorch-tests/phase5_3_5_interop_verification.py
 
 ## Fashion-MNIST GPU Benchmark
 
-5-epoch training of `FashionCNN` (`Conv2D` + `BatchNorm2D` + `MaxPool2D` + `Dropout2D(0.1)` + `Linear` + `Dropout(0.25)`, **207,018** trainable parameters) using `TensorDataset`, CUDA `DataLoader` (`batch_size=256`, `shuffle=True`), `SparseCategoricalCrossEntropyLoss`, and GPU `Adam` (`lr=0.002`, `weight_decay=1e-4`) on **5,000** training and **1,000** test images:
+Reproducible via `python3 benchmarks/fashion_mnist.py` — 5-epoch training of `FashionCNN` (`Conv2D` + `BatchNorm2D` + `MaxPool2D` + `Dropout2D(0.1)` + `Linear` + `Dropout(0.25)`, **207,018** trainable parameters) using `TensorDataset`, CUDA `DataLoader` (`batch_size=256`, `shuffle=True`), `SparseCategoricalCrossEntropyLoss`, and GPU `Adam` (`lr=0.002`, `weight_decay=1e-4`) on **5,000** training and **1,000** test images:
 
 | Metric | Result (RTX 3050) |
 | --- | --- |

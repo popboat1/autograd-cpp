@@ -139,6 +139,16 @@ PYBIND11_MODULE(autograd_cpp, m) {
     // GLOBAL UTILITIES & STOCHASTICITY
     // ----------------------------------------------------
     m.def("manual_seed", &RNG::manual_seed, py::arg("seed"), "Set global framework seed");
+    m.def("cuda_is_available", []() -> bool {
+        int device_count = 0;
+        cudaError_t err = cudaGetDeviceCount(&device_count);
+        if (err != cudaSuccess) {
+            // clear sticky runtime error on cpu-only machines without cuda driver
+            cudaGetLastError();
+            return false;
+        }
+        return device_count > 0;
+    }, "Return True if at least one CUDA device is available");
 
     // ----------------------------------------------------
     // DEVICE ENUM BINDING

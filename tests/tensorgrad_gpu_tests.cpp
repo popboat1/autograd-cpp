@@ -1419,16 +1419,22 @@ int main() {
     {
         SparseCategoricalCrossEntropyLoss criterion;
 
-        // 1. CPU validation: Negative target must throw std::out_of_range
+        // cpu validation: negative and nan targets must throw std::out_of_range
         auto logits_cpu = std::make_shared<Tensor>(std::vector<double>{1.0, 2.0, 3.0}, std::vector<size_t>{1, 3}, true, Device::CPU);
         auto neg_target_cpu = std::make_shared<Tensor>(std::vector<double>{-1.0}, std::vector<size_t>{1}, false, Device::CPU);
-        bool caught_cpu_neg = false;
+        auto nan_target_cpu = std::make_shared<Tensor>(std::vector<double>{std::numeric_limits<double>::quiet_NaN()}, std::vector<size_t>{1}, false, Device::CPU);
+        bool caught_cpu_neg = false, caught_cpu_nan = false;
         try {
             criterion(logits_cpu, neg_target_cpu);
         } catch (const std::out_of_range&) {
             caught_cpu_neg = true;
         }
-        CHECK_TENSOR(caught_cpu_neg);
+        try {
+            criterion(logits_cpu, nan_target_cpu);
+        } catch (const std::out_of_range&) {
+            caught_cpu_nan = true;
+        }
+        CHECK_TENSOR(caught_cpu_neg && caught_cpu_nan);
 
         // 2. GPU validation: Ensure negative target (-1.0) does NOT silently alias to class 0
         // Batch=2: Sample 0 has target -1.0 (invalid), Sample 1 has target 2.0 (class 2)
