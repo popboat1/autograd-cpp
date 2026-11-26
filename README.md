@@ -1,12 +1,12 @@
 # autograd-cpp
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/popboat1/autograd-cpp/blob/main/demos/autograd_cpp_colab_showcase.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/popboat1/autograd-cpp/blob/main/demos/showcase.ipynb)
 
 ![autograd-cpp](imgs/default-mammal.jpeg)
 
 A custom C++17 / CUDA deep learning framework with Pybind11 Python bindings, built from scratch with a reverse-mode autograd engine, GPU-native neural network layers, optimizers, and data loaders.
 
-> **Interactive GPU Showcase:** Open [demos/autograd_cpp_colab_showcase.ipynb](demos/autograd_cpp_colab_showcase.ipynb) in Google Colab (L4 / RTX 6000) to see the full start-to-finish walkthrough — core tensor & autograd syntax, finite-diff grad check, spiral MLP, Fashion-MNIST CNN (90/10 + holdout), Convolutional LSGAN, U-Net DDPM diffusion image generation, and a warmed-up PyTorch `fp64`/`fp32` benchmark.
+> **Interactive GPU Showcase:** Open [demos/showcase.ipynb](demos/showcase.ipynb) in Google Colab (L4 / RTX 6000) or Kaggle to see the full start-to-finish walkthrough — core tensor & autograd syntax, finite-diff grad check, spiral MLP, Fashion-MNIST CNN (90/10 + early stopping + holdout), Feature-Matching LSGAN, U-Net DDPM diffusion image generation, and a warmed-up PyTorch `fp64`/`fp32` benchmark.
 
 ## Architecture Overview
 

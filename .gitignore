@@ -2,5 +2,5 @@ build/
 *.exe
 .vscode/
 demos/*
-!demos/autograd_cpp_colab_showcase.ipynb
+!demos/showcase.ipynb
 benchmarks/.cache/
