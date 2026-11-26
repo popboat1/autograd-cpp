@@ -52,11 +52,15 @@ python3 tests/pytorch-tests/interop_verification.py
 
 ## Fashion-MNIST GPU Benchmark
 
-Reproducible via `python3 benchmarks/fashion_mnist.py` — 5-epoch training of `FashionCNN` (`Conv2D` + `BatchNorm2D` + `MaxPool2D` + `Dropout2D(0.1)` + `Linear` + `Dropout(0.25)`, **207,018** trainable parameters) using `TensorDataset`, CUDA `DataLoader` (`batch_size=256`, `shuffle=True`), `SparseCategoricalCrossEntropyLoss`, and GPU `Adam` (`lr=0.002`, `weight_decay=1e-4`) on **5,000** training and **1,000** test images:
+Reproducible via `python3 benchmarks/fashion_mnist.py` — 5-epoch training of `FashionCNN` (`Conv2D` + `BatchNorm2D` + `MaxPool2D` + `Dropout2D(0.1)` + `Linear` + `Dropout(0.25)`, **207,018** trainable parameters) using `TensorDataset`, CUDA `DataLoader` (`batch_size=256`, `shuffle=True`), `SparseCategoricalCrossEntropyLoss`, and GPU `Adam` (`lr=0.002`, `weight_decay=1e-4`) on a 90/10 train/val split (**4,500** train, **500** val) with a strictly unseen **1,000**-image holdout test set:
 
 | Metric | Result (RTX 3050) |
 | --- | --- |
-| Epoch 5 Train Loss / Accuracy | `0.4509` / `83.30%` |
-| Training Throughput (5 epochs) | `603.7 img/s` (`41.41 s` total) |
-| Test Accuracy (1,000 unseen images) | **`84.80%`** |
-| Test Inference Latency | `734.50 ms` (`734.5 µs/image`) |
+| Epoch 5 Train Loss / Accuracy | `0.4940` / `82.09%` |
+| Epoch 5 Validation Loss / Accuracy | `0.4581` / `83.80%` |
+| Training Throughput (5 epochs) | `705.0 img/s` (`31.92 s` total, peak `798.0 img/s`) |
+| Holdout Test Accuracy (1,000 unseen images) | **`82.60%`** (`loss 0.4792`) |
+| Holdout Inference Latency | `976.48 ms` (`976.5 µs/image`) |
+
+![Training Curves](benchmarks/plots/training_curves.png)
+![Holdout Predictions](benchmarks/plots/holdout_predictions.png)
