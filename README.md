@@ -2,7 +2,7 @@
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/popboat1/autograd-cpp/blob/main/demos/showcase.ipynb)
 
-![autograd-cpp](imgs/default-mammal.jpeg)
+![autograd-cpp](imgs/autograd_tape.gif)
 
 A custom C++17 / CUDA deep learning framework with Pybind11 bindings, built from scratch with a reverse-mode autograd engine, GPU-native neural network layers, optimizers, and data loaders.
 
