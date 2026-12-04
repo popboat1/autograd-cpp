@@ -107,7 +107,7 @@ target_link_libraries(autograd_main PRIVATE autograd_core)
 
 # python module
 pybind11_add_module(autograd_cpp src/autograd/bindings.cpp)
-if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+if(MINGW)
     target_link_options(autograd_cpp PRIVATE "-static-libgcc" "-static-libstdc++")
 endif()
 target_link_libraries(autograd_cpp PRIVATE autograd_core)
